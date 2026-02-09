@@ -1,10 +1,9 @@
-param(
+﻿param(
     [string]$Username,
     [string]$Password,
     [switch]$Help,
-    [switch]$Stop,
-    [switch]$Start,
     [switch]$Logout,
+
     [switch]$SetCreds,
     [switch]$ShowCreds,
     [switch]$ClearCreds,
@@ -19,11 +18,9 @@ if ($Version) {
 }
 
 if ($PSVersionTable.PSVersion.Major -lt 6) {
-    Write-Error "This script requires PowerShell 6 (Core) or newer."
-    exit 1
+    Write-Warning "This script requires PS6 or newer, some features will not work." 
+    # exit 1
 }
-
-
 
 function Write-LogEntry {
     param(
@@ -44,7 +41,6 @@ function Write-LogEntry {
 function Get-LoggedInUser {
     try {
         $ClientPageUrl = "https://10.10.0.1/24online/webpages/client.jsp"
-        
         $Response = Invoke-WebRequest -Uri $ClientPageUrl -Method GET -SkipCertificateCheck -ErrorAction Stop
         
         if ($Response.Content -match 'name="loggedinuser"\s+value="([^"]+)"') {
@@ -202,110 +198,15 @@ if ($Help) {
     Write-Host "  llogin -set, -setcreds          Store default credentials"
     Write-Host "  llogin -show, -showcreds        Show current credential status"
     Write-Host "  llogin -clear, -clearcreds      Remove stored credentials"
-    Write-Host "  llogin -start                   Start and enable the scheduled task"
-    Write-Host "  llogin -stop                    Stop and disable the scheduled task"
     Write-Host "  llogin -u, -update              Check for updates and optionally install"
+
     Write-Host "  llogin -monitor                 Run in background monitoring mode"
     exit 0
 }
 
-$IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
-
-# Auto-elevate for commands that require admin privileges
-if (($Start -or $Stop) -and -not $IsAdmin) {
-    Write-Host "Administrator privileges required for task scheduler management. Requesting elevation..."
-    
-    try {
-        $ArgumentList = @()
-        if ($Start) { $ArgumentList += "-Start" }
-        if ($Stop) { $ArgumentList += "-Stop" }
-        if ($Username) { $ArgumentList += $Username }
-        if ($Password) { $ArgumentList += $Password }
-        
-        $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
-        
-        Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Verb RunAs -Wait
-        exit 0
-    } catch {
-        Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
-        Write-Host "Please run PowerShell as Administrator and try again."
-        exit 1
-    }
-}
-
-if ($Start) {
-    $TaskName = "llogin"
-
-    try {
-        $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        if ($ExistingTask) {
-            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)"
-            
-            if ($ExistingTask.State -eq "Disabled") {
-                Write-Host "Enabling scheduled task '$TaskName'..."
-                Enable-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-                Write-Host "Scheduled task '$TaskName' has been enabled."
-            } else {
-                Write-Host "Scheduled task '$TaskName' is already enabled."
-            }
-            
-            $TaskInfo = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
-            if ($TaskInfo -and $TaskInfo.LastTaskResult -ne 267009) {
-                Write-Host "Starting scheduled task '$TaskName'..."
-                Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-            }
-            
-            Write-Host "Automatic login is now active."
-        } else {
-            Write-Host "No scheduled task named '$TaskName' found." -ForegroundColor Red
-            Write-Host "Run the installer (install.ps1) to create the scheduled task first."
-            Write-Host "Example: .\install.ps1"
-        }
-    } catch {
-        Write-Host "Error managing scheduled task: $($_.Exception.Message)" -ForegroundColor Red
-        exit 1
-    }
-    
-    exit 0
-}
-
-if ($Stop) {
-    $TaskName = "llogin"
-    
-    try {
-        $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        if ($ExistingTask) {
-            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)"
-            
-            $TaskInfo = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
-            if ($TaskInfo -and $TaskInfo.LastTaskResult -eq 267009) {
-                Write-Host "Stopping running task '$TaskName'..."
-                Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-            }
-            
-            if ($ExistingTask.State -ne "Disabled") {
-                Write-Host "Disabling scheduled task '$TaskName'..."
-                Disable-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-                Write-Host "Scheduled task '$TaskName' has been disabled."
-            } else {
-                Write-Host "Scheduled task '$TaskName' is already disabled."
-            }
-            
-            Write-Host "Automatic login has been stopped."
-            Write-Host "To re-enable, run: llogin -Start"
-        } else {
-            Write-Host "No scheduled task named '$TaskName' found."
-            Write-Host "Nothing to stop."
-        }
-    } catch {
-        Write-Host "Error managing scheduled task: $($_.Exception.Message)" -ForegroundColor Red
-        exit 1
-    }
-    
-    exit 0
-}
 
 $LoginUrl = "https://10.10.0.1/24online/servlet/E24onlineHTTPClient"
+
 $LogoutUrl = "https://10.10.0.1/24online/servlet/E24onlineHTTPClient"
 $SuccessMessage = "To start surfing"
 $SuccessIndicators = @(
@@ -701,7 +602,6 @@ if ($Logout) {
     if ($LogoutResult) {
         exit 0
     } else {
-        pause
         exit 1
     }
 }
@@ -723,7 +623,6 @@ if ($true) {
     if ($LoginResult) {
         exit 0
     } else {
-        pause
         exit 1
     }
 }

@@ -1,19 +1,12 @@
 param(
-    [switch]$CreateShortcut,
     [switch]$notask,
     [switch]$TaskSetup,
-    [string]$CustomInstallPath,
     [string]$TaskRunAsUser
 )
 
 $TaskName = "llogin"
 $SourceFile = Join-Path $PSScriptRoot "llogin.ps1"
-
-if ($CustomInstallPath) {
-    $InstallDir = $CustomInstallPath
-} else {
-    $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\llogin"
-}
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\llogin"
 
 $TargetFile = Join-Path $InstallDir "llogin.ps1"
 $TargetCmdFile = Join-Path $InstallDir "llogin.cmd"
@@ -29,10 +22,8 @@ function Check-Requirements {
         Write-Host "Switching to PowerShell Core..."
         
         $ArgumentList = @()
-        if ($CreateShortcut) { $ArgumentList += "-CreateShortcut" }
         if ($notask) { $ArgumentList += "-notask" }
         if ($TaskSetup) { $ArgumentList += "-TaskSetup" }
-        if ($CustomInstallPath) { $ArgumentList += "-CustomInstallPath `"$CustomInstallPath`"" }
         if ($TaskRunAsUser) { $ArgumentList += "-TaskRunAsUser `"$TaskRunAsUser`"" }
         
         $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
@@ -46,7 +37,7 @@ function Install-Files {
     if (-not (Test-Path $InstallDir)) {
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     }
-
+    # Remove when migrating to irm | iex
     if (-not (Test-Path $SourceFile)) {
         Write-Host "Error: Source file 'llogin.ps1' not found in the current directory." -ForegroundColor Red
         Write-Host "Please run this script from the directory containing llogin.ps1" -ForegroundColor Red
@@ -54,16 +45,15 @@ function Install-Files {
     }
 
     try {
-        Write-Host "Installing llogin..."
+        Write-Host "Copying files..."
         Copy-Item -Path $SourceFile -Destination $TargetFile -Force
-        Write-Host "llogin installed."
     } catch {
         Write-Host "Error installing llogin: $($_.Exception.Message)" -ForegroundColor Red
         exit 1
     }
 }
 
-function Create-CmdLauncher {
+function Add-CmdLauncher {
     try {
         Write-Host "Creating CMD file..."
         $CmdContent = @"
@@ -71,7 +61,6 @@ function Create-CmdLauncher {
 pwsh.exe -ExecutionPolicy Bypass -NoProfile -File "$TargetFile" %*
 "@
         $CmdContent | Out-File -FilePath $TargetCmdFile -Encoding ASCII
-        Write-Host "CMD file created."
     } catch {
         Write-Host "Error creating CMD file: $($_.Exception.Message)" -ForegroundColor Red
         exit 1
@@ -93,7 +82,7 @@ function Update-Path {
     }
 }
 
-function Update-ProfileAlias {
+function Add-ProfileAlias {
     try {
         $ProfilePath = $PROFILE.CurrentUserAllHosts
         $ProfileDir = Split-Path $ProfilePath -Parent
@@ -121,10 +110,15 @@ function Update-ProfileAlias {
     }
 }
 
-function Create-Shortcut {
+function Add-Shortcut {
     try {
         $DesktopPath = [Environment]::GetFolderPath("Desktop")
         $ShortcutPath = Join-Path $DesktopPath "llogin.lnk"
+        
+        # Delete existing shortcut if it exists
+        if (Test-Path $ShortcutPath) {
+            Remove-Item -Path $ShortcutPath -Force
+        }
         
         $WshShell = New-Object -ComObject WScript.Shell
         $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
@@ -133,25 +127,15 @@ function Create-Shortcut {
         $Shortcut.WorkingDirectory = $InstallDir
         $Shortcut.Description = "LPU Auto Wireless Login"
         $Shortcut.Save()
-        
-        Write-Host "Desktop shortcut created: $ShortcutPath"
     } catch {
         Write-Host "Warning: Could not create desktop shortcut: $($_.Exception.Message)"
     }
 }
 
-function Invoke-ShortcutPrompt {
-    Write-Host ""
-    $CreateShortcutChoice = Read-Host "Would you like to create a desktop shortcut for manual login? (y/N)"
-    if ($CreateShortcutChoice -match "^[Yy]") {
-        Create-Shortcut
-    }
-}
-
-function Elevate-ForTaskSetup {
+function Elevate-Powershell {
     Write-Host "Requesting elevation for task scheduling..."
-    
-    $ArgumentList = @("-TaskSetup", "-CustomInstallPath `"$InstallDir`"", "-TaskRunAsUser `"$TaskRunAsUser`"")
+
+    $ArgumentList = @("-TaskSetup", "-TaskRunAsUser `"$TaskRunAsUser`"")
     $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
     
     try {
@@ -163,11 +147,11 @@ function Elevate-ForTaskSetup {
     }
 }
 
-function Setup-ScheduledTask {
+function Set-ScheduledTask {
     $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($ExistingTask) {
         try {
-            Write-Host "Reinstalling existing task $TaskName..."
+            Write-Host "Removing existing task $TaskName..."
             Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
         } catch {
             Write-Host "Warning: Could not remove existing task: $($_.Exception.Message)"
@@ -225,7 +209,7 @@ function Setup-ScheduledTask {
 </Task>
 "@
 
-    Write-Host "Creating scheduled task $TaskName..."
+    Write-Host "Creating scheduled task `"$TaskName`"..."
 
     try {
         $TempXMLPath = Join-Path $env:TEMP "LPU-Task-$([System.Guid]::NewGuid().ToString()).xml"
@@ -234,7 +218,6 @@ function Setup-ScheduledTask {
         schtasks /create /tn "$TaskName" /xml "$TempXMLPath" /f
         
         if ($LASTEXITCODE -eq 0) {
-            Write-Host "Scheduled task created successfully!"
             Remove-Item $TempXMLPath -Force -ErrorAction SilentlyContinue
         } else {
             throw "schtasks command failed with exit code $LASTEXITCODE"
@@ -263,74 +246,40 @@ function Setup-ScheduledTask {
     }
 }
 
-function Show-Instructions {
-    Write-Host ""
-    Write-Host "INSTALLATION COMPLETED SUCCESSFULLY!"
-    Write-Host ""
-    Write-Host "Configuration Required:"
-    Write-Host "======================"
-    Write-Host "IMPORTANT: Edit your credentials in the login script:" -ForegroundColor Red
-    Write-Host "  File: $TargetFile"
-    Write-Host "  Set your LPU username and password in the script variables"
-    Write-Host ""
-    Write-Host "Usage:"
-    Write-Host "======"
-    Write-Host "- PowerShell: llogin username password"
-    Write-Host "- CMD: llogin username password"
-    Write-Host "- With defaults: llogin"
-    Write-Host ""
-    Write-Host "Note: Restart your terminal to use the 'llogin' command"
-}
-
 
 # --- Main Execution Flow ---
 
 Check-Requirements
 
 # Determine the user ID for the task
-if (-not $TaskRunAsUser) {
-    $TaskRunAsUser = "$($env:COMPUTERNAME)\$($env:USERNAME)"
-}
+if (-not $TaskRunAsUser) { $TaskRunAsUser = "$($env:COMPUTERNAME)\$($env:USERNAME)" }
 
 if ($TaskSetup) {
-    # We are in the elevated process solely for task creation
-    Setup-ScheduledTask
+    Set-ScheduledTask
     exit 0
 }
 
 # Standard Installation (User Mode)
-Write-Host "llogin Installer"
-Write-Host "==============================================="
-Write-Host ""
-
 Install-Files
-Create-CmdLauncher
+Add-CmdLauncher
 Update-Path
-Update-ProfileAlias
+Add-ProfileAlias
+Write-Host "Installation Successful!"
 
-if ($CreateShortcut) {
-    Create-Shortcut
-}
+if ($notask) { exit 0 }
 
-if ($notask) {
-    Write-Host "Installation successful. Skipping task creation."
-    Show-Instructions
-    exit 0
-}
+Write-Host "Note: Restart your terminal to use the 'llogin' command" -ForegroundColor Yellow
 
-Show-Instructions
+$Choice = Read-Host "Create a desktop shortcut? (Y/n)"
+if ($Choice -notmatch "^[Nn]") { Add-Shortcut }
 
-if (-not $CreateShortcut) {
-    Invoke-ShortcutPrompt
-}
-
-Write-Host ""
+$TaskChoice = Read-Host "Setup task schedule job for autologin? (Y/n)"
+if ($TaskChoice -match "^[Nn]") { exit 0 }
 
 # Check if we need to elevate for task creation
 $IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 if (-not $IsAdmin) {
-    Elevate-ForTaskSetup
+    Elevate-Powershell
 } else {
-    # If we are already admin (unlikely for normal user, but possible), just run it
-    Setup-ScheduledTask
+    Set-ScheduledTask
 }
