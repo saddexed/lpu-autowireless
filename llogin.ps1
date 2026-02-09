@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Username,
     [string]$Password,
     [switch]$Help,
@@ -14,7 +14,7 @@ param(
 )
 $CurrentVersion = "1.0.2"
 if ($Version) {
-    Write-Host "llogin version $CurrentVersion" -ForegroundColor Cyan
+    Write-Host "llogin version $CurrentVersion"
     exit 0
 }
 
@@ -24,10 +24,7 @@ if ($PSVersionTable.PSVersion.Major -lt 6) {
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 }
 
-function Write-ColorOutput {
-    param([string]$Message,[string]$Color = 'White')
-    Write-Host $Message -ForegroundColor $Color
-}
+
 
 function Write-LogEntry {
     param(
@@ -57,16 +54,16 @@ function Get-LoggedInUser {
         
         if ($Response.Content -match 'name="loggedinuser"\s+value="([^"]+)"') {
             $Username = $matches[1] -replace '@lpu\.com$', ''
-            Write-ColorOutput "Detected logged-in user: $Username" Green
+            Write-Host "Detected logged-in user: $Username"
             return $Username
         } else {
-            Write-ColorOutput "No logged-in user detected (may not be logged in)" Yellow
+            Write-Host "No logged-in user detected (may not be logged in)"
             return $null
         }
         
     } catch {
-        Write-ColorOutput "Error detecting logged-in user: $($_.Exception.Message)" Red
-        Write-ColorOutput "This usually means you're not logged in or not connected to LPU network" Yellow
+        Write-Host "Error detecting logged-in user: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "This usually means you're not logged in or not connected to LPU network"
         return $null
     }
 }
@@ -85,7 +82,7 @@ function Get-LatestGitHubRelease {
             Body = $Response.body
         }
     } catch {
-        Write-ColorOutput "Error checking for updates: $($_.Exception.Message)" Red
+        Write-Host "Error checking for updates: $($_.Exception.Message)" -ForegroundColor Red
         return $null
     }
 }
@@ -117,7 +114,7 @@ function Invoke-Update {
     $LatestRelease = Get-LatestGitHubRelease
     
     if (-not $LatestRelease) {
-        Write-ColorOutput "Unable to check for updates. Please check your internet connection." Red
+        Write-Host "Unable to check for updates. Please check your internet connection." -ForegroundColor Red
         return $false
     }
     
@@ -125,14 +122,14 @@ function Invoke-Update {
     $VersionComparison = Compare-Versions $CurrentVersion $LatestVersion
     
     if ($VersionComparison -le 0) {
-        Write-ColorOutput "You're already running the latest version ($CurrentVersion)" Green
+        Write-Host "You're already running the latest version ($CurrentVersion)"
         return $true
     }
     
     # Show version information and prompt for update
-    Write-ColorOutput "A new version is available!" Cyan
-    Write-ColorOutput "Current Version: $CurrentVersion" Yellow
-    Write-ColorOutput "Latest Version: $LatestVersion" Green
+    Write-Host "A new version is available!"
+    Write-Host "Current Version: $CurrentVersion"
+    Write-Host "Latest Version: $LatestVersion"
     
     # Prompt user to confirm update
     $prompt = Read-Host "Do you want to download and install the update? (y/N)"
@@ -140,7 +137,7 @@ function Invoke-Update {
         return $false
     }
     
-    Write-Host "Updating from $CurrentVersion to $LatestVersion..." -ForegroundColor Yellow
+    Write-Host "Updating from $CurrentVersion to $LatestVersion..."
     
     try {
         $TempDir = Join-Path $env:TEMP "llogin-update-$([System.Guid]::NewGuid().ToString())"
@@ -148,14 +145,14 @@ function Invoke-Update {
         
         New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
         
-        Write-ColorOutput "Downloading latest version..." Cyan
+        Write-Host "Downloading latest version..."
         if ($PSVersionTable.PSVersion.Major -ge 6) {
             Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
         } else {
             Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
         }
         
-        Write-ColorOutput "Extracting update..." Cyan
+        Write-Host "Extracting update..."
         Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
         
         # Find the extracted folder (GitHub releases create a folder with repo name and commit hash)
@@ -174,25 +171,25 @@ function Invoke-Update {
         
         # Backup current script
         $BackupPath = "$PSCommandPath.backup"
-        Write-ColorOutput "Creating backup..." Yellow
+        Write-Host "Creating backup..."
         Copy-Item -Path $PSCommandPath -Destination $BackupPath -Force
         
         # Replace current script
-        Write-ColorOutput "Installing update..." Green
+        Write-Host "Installing update..."
         Copy-Item -Path $NewScriptPath -Destination $PSCommandPath -Force
         
         # Cleanup
         Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
         
-        Write-ColorOutput "Update completed successfully!" Green
-        Write-ColorOutput "Backup saved to: $BackupPath" Gray
+        Write-Host "Update completed successfully!"
+        Write-Host "Backup saved to: $BackupPath"
         Write-Host ""
-        Write-ColorOutput "Run 'llogin -Help' to see any new features." Cyan
+        Write-Host "Run 'llogin -Help' to see any new features."
         
         return $true
         
     } catch {
-        Write-ColorOutput "Update failed: $($_.Exception.Message)" Red
+        Write-Host "Update failed: $($_.Exception.Message)" -ForegroundColor Red
         
         # Cleanup on error
         if (Test-Path $TempDir) {
@@ -204,20 +201,20 @@ function Invoke-Update {
 }
 
 if ($Help) {
-    Write-Host "LLogin - LPU Wifi Autologin" -ForegroundColor Cyan
-    Write-Host "================================" -ForegroundColor Cyan
-    Write-Host "Usage:" -ForegroundColor Yellow
-    Write-Host "  llogin                          Login with stored/default credentials" -ForegroundColor White
-    Write-Host "  llogin <username> <password>    Login with specified credentials" -ForegroundColor White
-    Write-Host "  llogin -h, -help                Shows this help message" -ForegroundColor White
-    Write-Host "  llogin -l, -logout              Logout" -ForegroundColor White
-    Write-Host "  llogin -set, -setcreds          Store default credentials" -ForegroundColor White
-    Write-Host "  llogin -show, -showcreds        Show current credential status" -ForegroundColor White
-    Write-Host "  llogin -clear, -clearcreds      Remove stored credentials" -ForegroundColor White
-    Write-Host "  llogin -start                   Start and enable the scheduled task" -ForegroundColor White
-    Write-Host "  llogin -stop                    Stop and disable the scheduled task" -ForegroundColor White
-    Write-Host "  llogin -u, -update              Check for updates and optionally install" -ForegroundColor White
-    Write-Host "  llogin -monitor                 Run in background monitoring mode" -ForegroundColor White
+    Write-Host "LLogin - LPU Wifi Autologin"
+    Write-Host "================================"
+    Write-Host "Usage:"
+    Write-Host "  llogin                          Login with stored/default credentials"
+    Write-Host "  llogin <username> <password>    Login with specified credentials"
+    Write-Host "  llogin -h, -help                Shows this help message"
+    Write-Host "  llogin -l, -logout              Logout"
+    Write-Host "  llogin -set, -setcreds          Store default credentials"
+    Write-Host "  llogin -show, -showcreds        Show current credential status"
+    Write-Host "  llogin -clear, -clearcreds      Remove stored credentials"
+    Write-Host "  llogin -start                   Start and enable the scheduled task"
+    Write-Host "  llogin -stop                    Stop and disable the scheduled task"
+    Write-Host "  llogin -u, -update              Check for updates and optionally install"
+    Write-Host "  llogin -monitor                 Run in background monitoring mode"
     exit 0
 }
 
@@ -225,7 +222,7 @@ $IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIde
 
 # Auto-elevate for commands that require admin privileges
 if (($Start -or $Stop) -and -not $IsAdmin) {
-    Write-Host "Administrator privileges required for task scheduler management. Requesting elevation..." -ForegroundColor Yellow
+    Write-Host "Administrator privileges required for task scheduler management. Requesting elevation..."
     
     try {
         $ArgumentList = @()
@@ -240,7 +237,7 @@ if (($Start -or $Stop) -and -not $IsAdmin) {
         exit 0
     } catch {
         Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
-        Write-Host "Please run PowerShell as Administrator and try again." -ForegroundColor Yellow
+        Write-Host "Please run PowerShell as Administrator and try again."
         exit 1
     }
 }
@@ -251,27 +248,27 @@ if ($Start) {
     try {
         $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
         if ($ExistingTask) {
-            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)" -ForegroundColor Cyan
+            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)"
             
             if ($ExistingTask.State -eq "Disabled") {
-                Write-Host "Enabling scheduled task '$TaskName'..." -ForegroundColor Green
+                Write-Host "Enabling scheduled task '$TaskName'..."
                 Enable-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-                Write-Host "Scheduled task '$TaskName' has been enabled." -ForegroundColor Green
+                Write-Host "Scheduled task '$TaskName' has been enabled."
             } else {
-                Write-Host "Scheduled task '$TaskName' is already enabled." -ForegroundColor Yellow
+                Write-Host "Scheduled task '$TaskName' is already enabled."
             }
             
             $TaskInfo = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
             if ($TaskInfo -and $TaskInfo.LastTaskResult -ne 267009) {
-                Write-Host "Starting scheduled task '$TaskName'..." -ForegroundColor Cyan
+                Write-Host "Starting scheduled task '$TaskName'..."
                 Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
             }
             
-            Write-Host "Automatic login is now active." -ForegroundColor Green
+            Write-Host "Automatic login is now active."
         } else {
             Write-Host "No scheduled task named '$TaskName' found." -ForegroundColor Red
-            Write-Host "Run the installer (install.ps1) to create the scheduled task first." -ForegroundColor Yellow
-            Write-Host "Example: .\install.ps1" -ForegroundColor Gray
+            Write-Host "Run the installer (install.ps1) to create the scheduled task first."
+            Write-Host "Example: .\install.ps1"
         }
     } catch {
         Write-Host "Error managing scheduled task: $($_.Exception.Message)" -ForegroundColor Red
@@ -287,27 +284,27 @@ if ($Stop) {
     try {
         $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
         if ($ExistingTask) {
-            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)" -ForegroundColor Cyan
+            Write-Host "Found scheduled task '$TaskName'. Current state: $($ExistingTask.State)"
             
             $TaskInfo = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
             if ($TaskInfo -and $TaskInfo.LastTaskResult -eq 267009) {
-                Write-Host "Stopping running task '$TaskName'..." -ForegroundColor Yellow
+                Write-Host "Stopping running task '$TaskName'..."
                 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
             }
             
             if ($ExistingTask.State -ne "Disabled") {
-                Write-Host "Disabling scheduled task '$TaskName'..." -ForegroundColor Yellow
+                Write-Host "Disabling scheduled task '$TaskName'..."
                 Disable-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-                Write-Host "Scheduled task '$TaskName' has been disabled." -ForegroundColor Green
+                Write-Host "Scheduled task '$TaskName' has been disabled."
             } else {
-                Write-Host "Scheduled task '$TaskName' is already disabled." -ForegroundColor Yellow
+                Write-Host "Scheduled task '$TaskName' is already disabled."
             }
             
-            Write-Host "Automatic login has been stopped." -ForegroundColor Green
-            Write-Host "To re-enable, run: llogin -Start" -ForegroundColor Cyan
+            Write-Host "Automatic login has been stopped."
+            Write-Host "To re-enable, run: llogin -Start"
         } else {
-            Write-Host "No scheduled task named '$TaskName' found." -ForegroundColor Yellow
-            Write-Host "Nothing to stop." -ForegroundColor Gray
+            Write-Host "No scheduled task named '$TaskName' found."
+            Write-Host "Nothing to stop."
         }
     } catch {
         Write-Host "Error managing scheduled task: $($_.Exception.Message)" -ForegroundColor Red
@@ -346,7 +343,7 @@ function Get-StoredCredentials {
             }
         }
     } catch {
-        Write-ColorOutput "Warning: Could not read credentials file: $($_.Exception.Message)" Yellow
+        Write-Host "Warning: Could not read credentials file: $($_.Exception.Message)"
     }
     return $null
 }
@@ -370,11 +367,11 @@ function Set-StoredCredentials {
         
         $credentialObject | ConvertTo-Json | Out-File -FilePath $CredentialsPath -Encoding UTF8
         
-        Write-ColorOutput "Credentials stored successfully." Green
+        Write-Host "Credentials stored successfully."
         Write-LogEntry -Username $Username -Action "Credentials" -Status "updated"
         return $true
     } catch {
-        Write-ColorOutput "Error storing credentials: $($_.Exception.Message)" Red
+        Write-Host "Error storing credentials: $($_.Exception.Message)" -ForegroundColor Red
         return $false
     }
 }
@@ -383,14 +380,14 @@ function Remove-StoredCredentials {
     try {
         if (Test-Path $CredentialsPath) {
             Remove-Item -Path $CredentialsPath -Force
-            Write-ColorOutput "Stored credentials removed." Green
+            Write-Host "Stored credentials removed."
             Write-LogEntry -Username "system" -Action "Credentials" -Status "cleared"
         } else {
-            Write-ColorOutput "No stored credentials found." Yellow
+            Write-Host "No stored credentials found."
         }
         return $true
     } catch {
-        Write-ColorOutput "Error removing credentials: $($_.Exception.Message)" Red
+        Write-Host "Error removing credentials: $($_.Exception.Message)" -ForegroundColor Red
         return $false
     }
 }
@@ -427,7 +424,7 @@ if ($SetCreds) {
         }
     } else {
         Write-Host "Error: Username and password are required for SetCreds." -ForegroundColor Red
-        Write-Host "Usage: llogin -SetCreds <username> <password>" -ForegroundColor Yellow
+        Write-Host "Usage: llogin -SetCreds <username> <password>"
         exit 1
     }
 }
@@ -436,11 +433,11 @@ if ($ShowCreds) {
 
     $stored = Get-StoredCredentials
     if ($stored) {
-        Write-Host "Location: $CredentialsPath" -ForegroundColor Gray
-        Write-Host "Username: $($stored.Username)" -ForegroundColor White
-        Write-Host "Password: $($stored.Password)" -ForegroundColor White
+        Write-Host "Location: $CredentialsPath"
+        Write-Host "Username: $($stored.Username)"
+        Write-Host "Password: $($stored.Password)"
     } else {
-        Write-Host "json file empty or does not exist ($CredentialsPath)" -ForegroundColor Yellow
+        Write-Host "json file empty or does not exist ($CredentialsPath)"
     }
     exit 0
 }
@@ -459,7 +456,7 @@ function Get-CurrentNetwork {
         
         if ($ConnectedProfile) {
             if ($ConnectedProfile -match "^(LPU|Block).*") {
-                Write-Host "Current Network: $ConnectedProfile" -ForegroundColor Green
+                Write-Host "Current Network: $ConnectedProfile"
                 return $true
             } else {
                 Write-Host "Current Network: $ConnectedProfile (Not an LPU network)" -ForegroundColor Red
@@ -489,7 +486,7 @@ function Test-LogoutSuccess {
 
 function Invoke-Login {
     try {
-        Write-ColorOutput "Attempting login with ${Username}..." Cyan
+        Write-Host "Attempting login with ${Username}..."
         $FormData = "mode=191&username=${Username}%40lpu.com&password=${Password}"
 
         if ($PSVersionTable.PSVersion.Major -ge 6) {
@@ -499,17 +496,17 @@ function Invoke-Login {
         }
         
         if (Test-LoginSuccess -ResponseContent $Response.Content) {
-            Write-ColorOutput "Login successful." Green
+            Write-Host "Login successful."
             Write-LogEntry -Username $Username -Action "Login" -Status "success" -Url $LoginUrl
             return $true
         } else {
-            Write-ColorOutput "Login failed." Red
+            Write-Host "Login failed." -ForegroundColor Red
             Write-LogEntry -Username $Username -Action "Login" -Status "failed"
             return $false
         }
         
     } catch {
-        Write-ColorOutput "Error during login: $($_.Exception.Message)" Red
+        Write-Host "Error during login: $($_.Exception.Message)" -ForegroundColor Red
         Write-LogEntry -Username $Username -Action "Login" -Status "failed"
         return $false
     }
@@ -529,21 +526,21 @@ function Invoke-Logout {
     }
 
     try {
-        Write-ColorOutput "Attempting logout for user $User" Cyan
+        Write-Host "Attempting logout for user $User"
         if ($PSVersionTable.PSVersion.Major -ge 6) {
             $resp = Invoke-WebRequest -Uri $LogoutUrl -Method POST -Body $FormData -Headers $CommonHeaders -ContentType 'application/x-www-form-urlencoded' -SkipCertificateCheck -ErrorAction Stop
         } else {
             $resp = Invoke-WebRequest -Uri $LogoutUrl -Method POST -Body $FormData -Headers $CommonHeaders -ContentType 'application/x-www-form-urlencoded' -ErrorAction Stop
         }
         if (Test-LogoutSuccess -Content $resp.Content) {
-            Write-ColorOutput "Logout successful (or already logged out)." Green
+            Write-Host "Logout successful (or already logged out)."
             Write-LogEntry -Username $User -Action "Logout" -Status "success" -Url $LogoutUrl
             return $true
         } else {
-            Write-ColorOutput "Did not detect logout success in response from $LogoutUrl" Yellow
+            Write-Host "Did not detect logout success in response from $LogoutUrl"
         }
     } catch {
-        Write-ColorOutput "Error contacting 10.10.0.1 : $($_.Exception.Message)" Red
+        Write-Host "Error contacting 10.10.0.1 : $($_.Exception.Message)" -ForegroundColor Red
     }
 
     Write-LogEntry -Username $User -Action "Logout" -Status "failed"
@@ -591,10 +588,10 @@ function Start-ConnectionMonitor {
         [string]$Password
     )
     
-    Write-ColorOutput "Starting connection monitor..." Cyan
-    Write-ColorOutput "Checking connection to 1.1.1.1 every second..." Gray
-    Write-ColorOutput "Will attempt login after 3 consecutive failed checks" Gray
-    Write-ColorOutput "Press Ctrl+C to stop monitoring" Yellow
+    Write-Host "Starting connection monitor..."
+    Write-Host "Checking connection to 1.1.1.1 every second..."
+    Write-Host "Will attempt login after 3 consecutive failed checks"
+    Write-Host "Press Ctrl+C to stop monitoring"
     Write-Host ""
     
     $FailedAttempts = 0
@@ -613,21 +610,21 @@ function Start-ConnectionMonitor {
             
             if ($HasConnection) {
                 if ($IsDisconnected) {
-                    Write-ColorOutput "[$Timestamp] Connection restored!" Green
+                    Write-Host "[$Timestamp] Connection restored!"
                     Write-LogEntry -Username $Username -Action "Monitor" -Status "connection restored"
                     Write-ConnectionLog "Connection restored to 1.1.1.1"
                     $IsDisconnected = $false
                 }
                 $FailedAttempts = 0
-                Write-Host "[$Timestamp] Connection OK" -ForegroundColor Green -NoNewline
+                Write-Host "[$Timestamp] Connection OK" -NoNewline
                 Write-Host "`r" -NoNewline
             } else {
                 $FailedAttempts++
-                Write-Host "[$Timestamp] No connection (Attempt $FailedAttempts/$MaxFailedAttempts)" -ForegroundColor Yellow
+                Write-Host "[$Timestamp] No connection (Attempt $FailedAttempts/$MaxFailedAttempts)"
                 Write-ConnectionLog "Connection check failed (Attempt $FailedAttempts/$MaxFailedAttempts) to 1.1.1.1"
                 
                 if ($FailedAttempts -ge $MaxFailedAttempts -and -not $IsDisconnected) {
-                    Write-ColorOutput "[$Timestamp] Connection lost for $MaxFailedAttempts attempts. Attempting login..." Red
+                    Write-Host "[$Timestamp] Connection lost for $MaxFailedAttempts attempts. Attempting login..." -ForegroundColor Red
                     Write-LogEntry -Username $Username -Action "Monitor" -Status "connection lost - attempting login"
                     Write-ConnectionLog "Connection lost for $MaxFailedAttempts attempts - attempting login"
                     $IsDisconnected = $true
@@ -638,18 +635,18 @@ function Start-ConnectionMonitor {
                     
                     while (-not (Test-InternetConnection) -and $LoginAttempts -lt $MaxLoginAttempts) {
                         $LoginAttempts++
-                        Write-ColorOutput "[$Timestamp] Login attempt $LoginAttempts..." Cyan
+                        Write-Host "[$Timestamp] Login attempt $LoginAttempts..."
                         Write-ConnectionLog "Login attempt $LoginAttempts of $MaxLoginAttempts"
                         
                         $LoginResult = Invoke-Login
                         
                         if ($LoginResult) {
-                            Write-ColorOutput "[$Timestamp] Login successful. Verifying connection..." Green
+                            Write-Host "[$Timestamp] Login successful. Verifying connection..."
                             Write-ConnectionLog "Login successful - verifying connection"
                             Start-Sleep -Seconds 2
                             
                             if (Test-InternetConnection) {
-                                Write-ColorOutput "[$Timestamp] Connection verified!" Green
+                                Write-Host "[$Timestamp] Connection verified!"
                                 Write-ConnectionLog "Connection verified to 1.1.1.1"
                                 $IsDisconnected = $false
                                 $FailedAttempts = 0
@@ -664,7 +661,7 @@ function Start-ConnectionMonitor {
                     }
                     
                     if ($LoginAttempts -ge $MaxLoginAttempts) {
-                        Write-ColorOutput "[$Timestamp] Maximum login attempts reached. Continuing to monitor..." Yellow
+                        Write-Host "[$Timestamp] Maximum login attempts reached. Continuing to monitor..."
                         Write-LogEntry -Username $Username -Action "Monitor" -Status "max login attempts reached"
                         Write-ConnectionLog "Maximum login attempts ($MaxLoginAttempts) reached - continuing to monitor"
                     }
@@ -675,7 +672,7 @@ function Start-ConnectionMonitor {
             Start-Sleep -Seconds $CheckInterval
             
         } catch {
-            Write-ColorOutput "Error in monitoring loop: $($_.Exception.Message)" Red
+            Write-Host "Error in monitoring loop: $($_.Exception.Message)" -ForegroundColor Red
             Write-LogEntry -Username $Username -Action "Monitor" -Status "error - $($_.Exception.Message)"
             Write-ConnectionLog "Error in monitoring loop: $($_.Exception.Message)"
             Start-Sleep -Seconds $CheckInterval
@@ -700,14 +697,14 @@ if ($Monitor) {
 
     if (-not $MonitorUsername -or -not $MonitorPassword) {
         Write-Host "Error: Username and password are required for monitoring mode." -ForegroundColor Red
-        Write-Host "Usage: llogin -Monitor <username> <password>" -ForegroundColor Yellow
-        Write-Host "   or: Use llogin -SetCreds to store credentials first" -ForegroundColor Yellow
+        Write-Host "Usage: llogin -Monitor <username> <password>"
+        Write-Host "   or: Use llogin -SetCreds to store credentials first"
         exit 1
     }
     
     # Check if on LPU network
     if (-not (Get-CurrentNetwork)) {
-        Write-Host "Warning: Not connected to LPU network. Monitoring will continue anyway..." -ForegroundColor Yellow
+        Write-Host "Warning: Not connected to LPU network. Monitoring will continue anyway..."
     }
     
     # Start monitoring (this will run indefinitely)
@@ -738,8 +735,8 @@ if ($true) {
 
     if (-not $Username -or -not $Password) {
         Write-Host "Error: Username and password are required." -ForegroundColor Red
-        Write-Host "Usage: llogin <username> <password>" -ForegroundColor Yellow
-        Write-Host "   or: Use llogin -SetCreds to store credentials" -ForegroundColor Yellow
+        Write-Host "Usage: llogin <username> <password>"
+        Write-Host "   or: Use llogin -SetCreds to store credentials"
         exit 1
     }
     $LoginResult = Invoke-Login
@@ -751,5 +748,6 @@ if ($true) {
         exit 1
     }
 }
+
 
 

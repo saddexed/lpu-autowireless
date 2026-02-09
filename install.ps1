@@ -7,7 +7,7 @@ param(
 $IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 
 if (-not $InstallOnly -and -not $IsAdmin) {
-    Write-Host "Administrator privileges required for task scheduler setup. Requesting elevation..." -ForegroundColor Yellow
+    Write-Host "Administrator privileges required for task scheduler setup. Requesting elevation..."
     
     try {
         $ArgumentList = @()
@@ -20,14 +20,14 @@ if (-not $InstallOnly -and -not $IsAdmin) {
         exit 0
     } catch {
         Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
-        Write-Host "You can run with -InstallOnly to avoid requiring admin privileges." -ForegroundColor Yellow
+        Write-Host "You can run with -InstallOnly to avoid requiring admin privileges."
         pause
         exit 1
     }
 }
 
-Write-Host "llogin Installer" -ForegroundColor Cyan
-Write-Host "===============================================" -ForegroundColor Cyan
+Write-Host "llogin Installer"
+Write-Host "==============================================="
 Write-Host ""
 
 $SourceFile = Join-Path $PSScriptRoot "llogin.ps1"
@@ -36,7 +36,7 @@ $TargetFile = Join-Path $InstallDir "llogin.ps1"
 $TargetCmdFile = Join-Path $InstallDir "llogin.cmd"
 
 if (-not (Test-Path $InstallDir)) {
-    Write-Host "Creating installation directory: $InstallDir" -ForegroundColor Cyan
+    Write-Host "Creating installation directory: $InstallDir"
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 }
 
@@ -47,28 +47,28 @@ if (-not (Test-Path $SourceFile)) {
 }
 
 try {
-    Write-Host "Installing llogin.ps1 to $InstallDir..." -ForegroundColor Cyan
+    Write-Host "Installing llogin.ps1 to $InstallDir..."
     if (Test-Path $TargetFile) {
-        Write-Host "File llogin.ps1 already exists in $InstallDir. Overwriting..." -ForegroundColor Yellow
+        Write-Host "File llogin.ps1 already exists in $InstallDir. Overwriting..."
     }
     Copy-Item -Path $SourceFile -Destination $TargetFile -Force
-    Write-Host "llogin.ps1 installed" -ForegroundColor Green
+    Write-Host "llogin.ps1 installed"
 } catch {
     Write-Host "Error copying llogin.ps1: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 
 try {
-    Write-Host "Creating llogin.cmd batch file..." -ForegroundColor Cyan
+    Write-Host "Creating llogin.cmd batch file..."
     if (Test-Path $TargetCmdFile) {
-        Write-Host "File llogin.cmd already exists in $InstallDir. Overwriting..." -ForegroundColor Yellow
+        Write-Host "File llogin.cmd already exists in $InstallDir. Overwriting..."
     }
     $CmdContent = @"
 @echo off
 powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$TargetFile" %*
 "@
     $CmdContent | Out-File -FilePath $TargetCmdFile -Encoding ASCII
-    Write-Host "llogin.cmd created" -ForegroundColor Green
+    Write-Host "llogin.cmd created"
 } catch {
     Write-Host "Error creating llogin.cmd: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
@@ -77,16 +77,16 @@ powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$TargetFile" %*
 try {
     $UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
     if ($UserPath -notlike "*$InstallDir*") {
-        Write-Host "Adding installation directory to PATH..." -ForegroundColor Cyan
+        Write-Host "Adding installation directory to PATH..."
         $NewUserPath = if ($UserPath) { "$UserPath;$InstallDir" } else { $InstallDir }
         [Environment]::SetEnvironmentVariable("PATH", $NewUserPath, "User")
-        Write-Host "Installation directory added to PATH" -ForegroundColor Green
-        Write-Host "Note: You may need to restart your terminal for PATH changes to take effect" -ForegroundColor Yellow
+        Write-Host "Installation directory added to PATH"
+        Write-Host "Note: You may need to restart your terminal for PATH changes to take effect"
     } else {
-        Write-Host "Installation directory already in PATH" -ForegroundColor Yellow
+        Write-Host "Installation directory already in PATH"
     }
 } catch {
-    Write-Host "Warning: Could not update PATH environment variable: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host "Warning: Could not update PATH environment variable: $($_.Exception.Message)"
 }
 
 try {
@@ -102,20 +102,20 @@ try {
     if (Test-Path $ProfilePath) {
         $ProfileContent = Get-Content $ProfilePath -Raw
         if ($ProfileContent -notmatch "Set-Alias.*llogin") {
-            Write-Host "Adding PowerShell alias to profile..." -ForegroundColor Cyan
+            Write-Host "Adding PowerShell alias to profile..."
             Add-Content -Path $ProfilePath -Value "`n# LLogin alias"
             Add-Content -Path $ProfilePath -Value $AliasCommand
-            Write-Host "PowerShell alias added" -ForegroundColor Green
+            Write-Host "PowerShell alias added"
         } else {
-            Write-Host "PowerShell alias already exists in profile" -ForegroundColor Yellow
+            Write-Host "PowerShell alias already exists in profile"
         }
     } else {
-        Write-Host "Creating PowerShell profile with alias..." -ForegroundColor Cyan
+        Write-Host "Creating PowerShell profile with alias..."
         "# PowerShell Profile`n# LLogin alias`n$AliasCommand" | Out-File -FilePath $ProfilePath -Encoding UTF8
-        Write-Host "PowerShell profile created with alias" -ForegroundColor Green
+        Write-Host "PowerShell profile created with alias"
     }
 } catch {
-    Write-Host "Warning: Could not set up PowerShell alias: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host "Warning: Could not set up PowerShell alias: $($_.Exception.Message)"
 }
 
 if ($CreateShortcut) {
@@ -131,22 +131,22 @@ if ($CreateShortcut) {
         $Shortcut.Description = "LPU Auto Wireless Login"
         $Shortcut.Save()
         
-        Write-Host "Desktop shortcut created: $ShortcutPath" -ForegroundColor Green
+        Write-Host "Desktop shortcut created: $ShortcutPath"
     } catch {
-        Write-Host "Warning: Could not create desktop shortcut: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Warning: Could not create desktop shortcut: $($_.Exception.Message)"
     }
 }
 
 if ($InstallOnly) {
     Write-Host ""
-    Write-Host "Installation completed!" -ForegroundColor Green
+    Write-Host "Installation completed!"
     Write-Host ""
-    Write-Host "Manual Usage:" -ForegroundColor Cyan
-    Write-Host "============" -ForegroundColor Cyan
-    Write-Host "1. Edit credentials in: $TargetFile" -ForegroundColor White
-    Write-Host "2. Run manually: llogin username password" -ForegroundColor White
+    Write-Host "Manual Usage:"
+    Write-Host "============"
+    Write-Host "1. Edit credentials in: $TargetFile"
+    Write-Host "2. Run manually: llogin username password"
     Write-Host ""
-    Write-Host "To set up automatic login later, run this script again without -InstallOnly" -ForegroundColor Yellow
+    Write-Host "To set up automatic login later, run this script again without -InstallOnly"
     exit 0
 }
 
@@ -154,17 +154,17 @@ Write-Host ""
 
 if (-not $IsAdmin) {
     Write-Host "Error: Administrator privileges required for task scheduler setup." -ForegroundColor Red
-    Write-Host "The login script has been installed, but automatic scheduling was skipped." -ForegroundColor Yellow
+    Write-Host "The login script has been installed, but automatic scheduling was skipped."
     exit 1
 }
 
 $ExistingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($ExistingTask) {
     try {
-        Write-Host "Removing existing task $TaskName..." -ForegroundColor Yellow
+        Write-Host "Removing existing task $TaskName..."
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
     } catch {
-        Write-Host "Warning: Could not remove existing task: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "Warning: Could not remove existing task: $($_.Exception.Message)"
     }
 }
 
@@ -219,7 +219,7 @@ $TaskXML = @"
 </Task>
 "@
 
-Write-Host "Creating scheduled task $TaskName..." -ForegroundColor Cyan
+Write-Host "Creating scheduled task $TaskName..."
 
 try {
     $TempXMLPath = Join-Path $env:TEMP "LPU-Task-$([System.Guid]::NewGuid().ToString()).xml"
@@ -228,7 +228,7 @@ try {
     schtasks /create /tn "$TaskName" /xml "$TempXMLPath" /f
     
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "Scheduled task created successfully!" -ForegroundColor Green
+        Write-Host "Scheduled task created successfully!"
         
         Remove-Item $TempXMLPath -Force -ErrorAction SilentlyContinue
         
@@ -243,29 +243,29 @@ try {
         Remove-Item $TempXMLPath -Force -ErrorAction SilentlyContinue
     }
     
-    Write-Host "The login script was installed successfully, but automatic scheduling failed." -ForegroundColor Yellow
+    Write-Host "The login script was installed successfully, but automatic scheduling failed."
     exit 1
 }
 
 Write-Host ""
-Write-Host "INSTALLATION COMPLETED SUCCESSFULLY!" -ForegroundColor Green
+Write-Host "INSTALLATION COMPLETED SUCCESSFULLY!"
 if ($CreateShortcut) { 
-    Write-Host "Desktop shortcut: Created" -ForegroundColor Green 
+    Write-Host "Desktop shortcut: Created" 
 }
 Write-Host ""
-Write-Host "Configuration Required:" -ForegroundColor Yellow
-Write-Host "======================" -ForegroundColor Yellow
+Write-Host "Configuration Required:"
+Write-Host "======================"
 Write-Host "IMPORTANT: Edit your credentials in the login script:" -ForegroundColor Red
-Write-Host "  File: $TargetFile" -ForegroundColor White
-Write-Host "  Set your LPU username and password in the script variables" -ForegroundColor White
+Write-Host "  File: $TargetFile"
+Write-Host "  Set your LPU username and password in the script variables"
 Write-Host ""
-Write-Host "Usage:" -ForegroundColor Cyan
-Write-Host "======" -ForegroundColor Cyan
-Write-Host "- PowerShell: llogin username password" -ForegroundColor White
-Write-Host "- CMD: llogin username password" -ForegroundColor White
-Write-Host "- With defaults: llogin" -ForegroundColor White
+Write-Host "Usage:"
+Write-Host "======"
+Write-Host "- PowerShell: llogin username password"
+Write-Host "- CMD: llogin username password"
+Write-Host "- With defaults: llogin"
 Write-Host ""
-Write-Host "Note: Restart your terminal to use the 'llogin' command" -ForegroundColor Yellow
+Write-Host "Note: Restart your terminal to use the 'llogin' command"
 
 if (-not $CreateShortcut) {
     Write-Host ""
@@ -283,9 +283,9 @@ if (-not $CreateShortcut) {
             $Shortcut.Description = "LPU Auto Wireless Login"
             $Shortcut.Save()
             
-            Write-Host "Desktop shortcut created: $ShortcutPath" -ForegroundColor Green
+            Write-Host "Desktop shortcut created: $ShortcutPath"
         } catch {
-            Write-Host "Warning: Could not create desktop shortcut: $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host "Warning: Could not create desktop shortcut: $($_.Exception.Message)"
         }
     }
 }
