@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Username,
     [string]$Password,
     [switch]$Help,
@@ -18,10 +18,9 @@ if ($Version) {
     exit 0
 }
 
-# Configure TLS and certificate validation for both PowerShell 5.1 and 7+
-[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
 if ($PSVersionTable.PSVersion.Major -lt 6) {
-    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+    Write-Error "This script requires PowerShell 6 (Core) or newer."
+    exit 1
 }
 
 
@@ -46,11 +45,7 @@ function Get-LoggedInUser {
     try {
         $ClientPageUrl = "https://10.10.0.1/24online/webpages/client.jsp"
         
-        if ($PSVersionTable.PSVersion.Major -ge 6) {
-            $Response = Invoke-WebRequest -Uri $ClientPageUrl -Method GET -SkipCertificateCheck -ErrorAction Stop
-        } else {
-            $Response = Invoke-WebRequest -Uri $ClientPageUrl -Method GET -ErrorAction Stop
-        }
+        $Response = Invoke-WebRequest -Uri $ClientPageUrl -Method GET -SkipCertificateCheck -ErrorAction Stop
         
         if ($Response.Content -match 'name="loggedinuser"\s+value="([^"]+)"') {
             $Username = $matches[1] -replace '@lpu\.com$', ''
@@ -146,11 +141,7 @@ function Invoke-Update {
         New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
         
         Write-Host "Downloading latest version..."
-        if ($PSVersionTable.PSVersion.Major -ge 6) {
-            Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
-        } else {
-            Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
-        }
+        Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
         
         Write-Host "Extracting update..."
         Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
@@ -233,7 +224,7 @@ if (($Start -or $Stop) -and -not $IsAdmin) {
         
         $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
         
-        Start-Process -FilePath "powershell.exe" -ArgumentList $Arguments -Verb RunAs -Wait
+        Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Verb RunAs -Wait
         exit 0
     } catch {
         Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
@@ -489,11 +480,7 @@ function Invoke-Login {
         Write-Host "Attempting login with ${Username}..."
         $FormData = "mode=191&username=${Username}%40lpu.com&password=${Password}"
 
-        if ($PSVersionTable.PSVersion.Major -ge 6) {
-            $Response = Invoke-WebRequest -Uri $LoginUrl -Method POST -Body $FormData -SkipCertificateCheck
-        } else {
-            $Response = Invoke-WebRequest -Uri $LoginUrl -Method POST -Body $FormData 
-        }
+        $Response = Invoke-WebRequest -Uri $LoginUrl -Method POST -Body $FormData -SkipCertificateCheck
         
         if (Test-LoginSuccess -ResponseContent $Response.Content) {
             Write-Host "Login successful."
@@ -527,11 +514,7 @@ function Invoke-Logout {
 
     try {
         Write-Host "Attempting logout for user $User"
-        if ($PSVersionTable.PSVersion.Major -ge 6) {
-            $resp = Invoke-WebRequest -Uri $LogoutUrl -Method POST -Body $FormData -Headers $CommonHeaders -ContentType 'application/x-www-form-urlencoded' -SkipCertificateCheck -ErrorAction Stop
-        } else {
-            $resp = Invoke-WebRequest -Uri $LogoutUrl -Method POST -Body $FormData -Headers $CommonHeaders -ContentType 'application/x-www-form-urlencoded' -ErrorAction Stop
-        }
+        $resp = Invoke-WebRequest -Uri $LogoutUrl -Method POST -Body $FormData -Headers $CommonHeaders -ContentType 'application/x-www-form-urlencoded' -SkipCertificateCheck -ErrorAction Stop
         if (Test-LogoutSuccess -Content $resp.Content) {
             Write-Host "Logout successful (or already logged out)."
             Write-LogEntry -Username $User -Action "Logout" -Status "success" -Url $LogoutUrl
@@ -552,11 +535,7 @@ function Test-InternetConnection {
         # Check connection to Google DNS
         $TestUrl = "https://1.1.1.1/"
         
-        if ($PSVersionTable.PSVersion.Major -ge 6) {
-            $result = Invoke-WebRequest -Uri $TestUrl -Method Head -TimeoutSec 3 -UseBasicParsing -SkipCertificateCheck -ErrorAction Stop
-        } else {
-            $result = Invoke-WebRequest -Uri $TestUrl -Method Head -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
-        }
+        $result = Invoke-WebRequest -Uri $TestUrl -Method Head -TimeoutSec 3 -UseBasicParsing -SkipCertificateCheck -ErrorAction Stop
         if ($result.StatusCode -eq 200) {
             return $true
         }

@@ -4,6 +4,11 @@ param(
     [switch]$InstallOnly
 )
 
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    Write-Error "This installer requires PowerShell 6 (Core) or newer."
+    exit 1
+}
+
 $IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 
 if (-not $InstallOnly -and -not $IsAdmin) {
@@ -16,7 +21,7 @@ if (-not $InstallOnly -and -not $IsAdmin) {
         
         $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
         
-        Start-Process -FilePath "powershell.exe" -ArgumentList $Arguments -Verb RunAs -Wait
+        Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Verb RunAs -Wait
         exit 0
     } catch {
         Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
@@ -65,7 +70,7 @@ try {
     }
     $CmdContent = @"
 @echo off
-powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$TargetFile" %*
+pwsh.exe -ExecutionPolicy Bypass -NoProfile -File "$TargetFile" %*
 "@
     $CmdContent | Out-File -FilePath $TargetCmdFile -Encoding ASCII
     Write-Host "llogin.cmd created"
@@ -125,7 +130,7 @@ if ($CreateShortcut) {
         
         $WshShell = New-Object -ComObject WScript.Shell
         $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-        $Shortcut.TargetPath = "powershell.exe"
+        $Shortcut.TargetPath = "pwsh.exe"
         $Shortcut.Arguments = "-ExecutionPolicy Bypass -File `"$TargetFile`""
         $Shortcut.WorkingDirectory = $InstallDir
         $Shortcut.Description = "LPU Auto Wireless Login"
@@ -212,7 +217,7 @@ $TaskXML = @"
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>powershell</Command>
+      <Command>pwsh</Command>
       <Arguments>-ExecutionPolicy Bypass -NoProfile -File "$TargetFile"</Arguments>
     </Exec>
   </Actions>
@@ -277,7 +282,7 @@ if (-not $CreateShortcut) {
             
             $WshShell = New-Object -ComObject WScript.Shell
             $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-            $Shortcut.TargetPath = "powershell.exe"
+            $Shortcut.TargetPath = "pwsh.exe"
             $Shortcut.Arguments = "-ExecutionPolicy Bypass -File `"$TargetFile`""
             $Shortcut.WorkingDirectory = $InstallDir
             $Shortcut.Description = "LPU Auto Wireless Login"
