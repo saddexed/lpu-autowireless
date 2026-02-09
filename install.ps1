@@ -4,15 +4,25 @@ param(
     [switch]$InstallOnly
 )
 
-if ($PSVersionTable.PSVersion.Major -lt 6) {
-    Write-Error "This installer requires PowerShell 6 (Core) or newer."
+if (-not (Get-Command "pwsh" -ErrorAction SilentlyContinue)) {
+    Write-Error "PowerShell 6+ (pwsh) is required but not found in your PATH."
+    Write-Error "Please install PowerShell Core from https://github.com/PowerShell/PowerShell"
     exit 1
 }
 
 $IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")
 
-if (-not $InstallOnly -and -not $IsAdmin) {
-    Write-Host "Administrator privileges required for task scheduler setup. Requesting elevation..."
+# Relaunch in pwsh if:
+# 1. We are running in legacy PowerShell (Major < 6)
+# 2. OR we need Admin privileges and don't have them
+if (($PSVersionTable.PSVersion.Major -lt 6) -or (-not $InstallOnly -and -not $IsAdmin)) {
+    
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        Write-Host "Switching to PowerShell Core..."
+    }
+    if (-not $InstallOnly -and -not $IsAdmin) {
+        Write-Host "Requesting elevation..."
+    }
     
     try {
         $ArgumentList = @()
@@ -21,11 +31,19 @@ if (-not $InstallOnly -and -not $IsAdmin) {
         
         $Arguments = "-ExecutionPolicy Bypass -File `"$PSCommandPath`" " + ($ArgumentList -join " ")
         
-        Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Verb RunAs -Wait
+        # If we need Admin OR if we are already Admin (to maintain it in the new process), use RunAs
+        if ((-not $InstallOnly -and -not $IsAdmin) -or $IsAdmin) {
+             Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Verb RunAs -Wait
+        } else {
+             # Just switch to pwsh (inherit non-admin token)
+             Start-Process -FilePath "pwsh.exe" -ArgumentList $Arguments -Wait
+        }
         exit 0
     } catch {
-        Write-Host "Failed to elevate privileges: $($_.Exception.Message)" -ForegroundColor Red
-        Write-Host "You can run with -InstallOnly to avoid requiring admin privileges."
+        Write-Host "Failed to launch PowerShell Core: $($_.Exception.Message)" -ForegroundColor Red
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            Write-Host "Please ensure 'pwsh' is accessible from your command line."
+        }
         pause
         exit 1
     }
