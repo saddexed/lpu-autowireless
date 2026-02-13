@@ -17,11 +17,9 @@ A PowerShell-based automatic login tool for LPU (Lovely Professional University)
 
 ### Setting Up Credentials
 
-After installation, you can store your credentials securely:
+You can store your credentials securely by creating a credentials file manually:
 ```powershell
-# Set your default credentials (recommended)
-llogin -set username password
-# Or create/edit the credentials file manually
+# Create/edit the credentials file manually
 notepad "$env:LOCALAPPDATA\Programs\llogin\credentials.json"
 ```
 The credentials are stored in JSON format at: `%LOCALAPPDATA%\Programs\llogin\credentials.json`
@@ -47,10 +45,6 @@ llogin username password
 ### Credential Management Commands
 
 ```powershell
-# Set/update default credentials
-llogin -set username password
-# Show stored credentials
-llogin -show
 # Clear stored credentials
 llogin -clear
 ```
@@ -100,14 +94,12 @@ llogin -monitor username password
 | `llogin` | Login with default/stored credentials | No |
 | `llogin -h` | Show help information | No |
 | `llogin username password` | Login with specified credentials | No |
-| `llogin -set username password` | Store default credentials | No |
-| `llogin -show` | Show credential status | No |
 | `llogin -clear` | Remove stored credentials | No |
 | `llogin -l` | Logout | No |
 | `llogin -start` | Enable automatic login task | Yes |
 | `llogin -stop` | Disable automatic login task | Yes |
 | `llogin -monitor` | Run background connection monitor | No |
-| `llogin -u` | Check for updates | No |
+
 | `llogin -v` | Show version information | No |
 
 ## Credential Storage Priority
@@ -118,11 +110,11 @@ The script checks for credentials in this order:
 
 ## To-Do
 - Multi User Cred management
-- Powershell 5.1 logout compatibility fix
-- Linux/Mac port (proably never, check out [Ba3a's Version](https://github.com/Ba3a-G/LPU-Wireless-Autologin))
-- Add logout command and alias
-- Inbuilt update option
+
+- Add logout ~~command and~~ alias
+- ~~Powershell 5.1 logo ut compatibility fix~~ Dropping 5.1 support entirely, only core versions
 - ~~Automatic Privilege Escalation for Task Scheduler changes~~
+- Linux/Mac port (proably never, check out [Ba3a's Version](https://github.com/Ba3a-G/LPU-Wireless-Autologin))
 
 ## License
 This project is provided as-is for educational and personal use at LPU.

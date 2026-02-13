@@ -1,13 +1,11 @@
-﻿param(
+param(
     [string]$Username,
     [string]$Password,
     [switch]$Help,
     [switch]$Logout,
 
-    [switch]$SetCreds,
-    [switch]$ShowCreds,
     [switch]$ClearCreds,
-    [switch]$Update,
+
     [switch]$Version,
     [switch]$Monitor
 )
@@ -59,133 +57,7 @@ function Get-LoggedInUser {
     }
 }
 
-function Get-LatestGitHubRelease {
-    
-    try {
-        $ApiUrl = "https://api.github.com/repos/saddexed/llogin/releases/latest"
-        $Response = Invoke-RestMethod -Uri $ApiUrl -Method GET -ErrorAction Stop
-        
-        return @{
-            Version = $Response.tag_name -replace '^v', ''
-            ReleaseUrl = $Response.html_url
-            DownloadUrl = $Response.zipball_url
-            PublishedAt = $Response.published_at
-            Body = $Response.body
-        }
-    } catch {
-        Write-Host "Error checking for updates: $($_.Exception.Message)" -ForegroundColor Red
-        return $null
-    }
-}
 
-function Compare-Versions {
-    param(
-        [string]$CurrentVersion,
-        [string]$LatestVersion
-    )
-    
-    try {
-        $current = [version]$CurrentVersion
-        $latest = [version]$LatestVersion
-        
-        if ($latest -gt $current) {
-            return 1  # Update available
-        } elseif ($latest -eq $current) {
-            return 0  # Same version
-        } else {
-            return -1 # Current is newer
-        }
-    } catch {
-        # Fallback to string comparison if version parsing fails
-        return [string]::Compare($LatestVersion, $CurrentVersion)
-    }
-}
-
-function Invoke-Update {
-    $LatestRelease = Get-LatestGitHubRelease
-    
-    if (-not $LatestRelease) {
-        Write-Host "Unable to check for updates. Please check your internet connection." -ForegroundColor Red
-        return $false
-    }
-    
-    $LatestVersion = $LatestRelease.Version
-    $VersionComparison = Compare-Versions $CurrentVersion $LatestVersion
-    
-    if ($VersionComparison -le 0) {
-        Write-Host "You're already running the latest version ($CurrentVersion)"
-        return $true
-    }
-    
-    # Show version information and prompt for update
-    Write-Host "A new version is available!"
-    Write-Host "Current Version: $CurrentVersion"
-    Write-Host "Latest Version: $LatestVersion"
-    
-    # Prompt user to confirm update
-    $prompt = Read-Host "Do you want to download and install the update? (y/N)"
-    if ($prompt -notmatch '^[Yy]$') {
-        return $false
-    }
-    
-    Write-Host "Updating from $CurrentVersion to $LatestVersion..."
-    
-    try {
-        $TempDir = Join-Path $env:TEMP "llogin-update-$([System.Guid]::NewGuid().ToString())"
-        $ZipPath = Join-Path $TempDir "llogin-latest.zip"
-        
-        New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
-        
-        Write-Host "Downloading latest version..."
-        Invoke-WebRequest -Uri $LatestRelease.DownloadUrl -OutFile $ZipPath -ErrorAction Stop
-        
-        Write-Host "Extracting update..."
-        Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
-        
-        # Find the extracted folder (GitHub releases create a folder with repo name and commit hash)
-        $ExtractedFolders = Get-ChildItem -Path $TempDir -Directory
-        $SourceFolder = $ExtractedFolders | Where-Object { $_.Name -like "*llogin*" } | Select-Object -First 1
-        
-        if (-not $SourceFolder) {
-            throw "Could not find llogin files in the downloaded archive"
-        }
-        
-        $NewScriptPath = Join-Path $SourceFolder.FullName "llogin.ps1"
-        
-        if (-not (Test-Path $NewScriptPath)) {
-            throw "llogin.ps1 not found in the downloaded archive"
-        }
-        
-        # Backup current script
-        $BackupPath = "$PSCommandPath.backup"
-        Write-Host "Creating backup..."
-        Copy-Item -Path $PSCommandPath -Destination $BackupPath -Force
-        
-        # Replace current script
-        Write-Host "Installing update..."
-        Copy-Item -Path $NewScriptPath -Destination $PSCommandPath -Force
-        
-        # Cleanup
-        Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-        
-        Write-Host "Update completed successfully!"
-        Write-Host "Backup saved to: $BackupPath"
-        Write-Host ""
-        Write-Host "Run 'llogin -Help' to see any new features."
-        
-        return $true
-        
-    } catch {
-        Write-Host "Update failed: $($_.Exception.Message)" -ForegroundColor Red
-        
-        # Cleanup on error
-        if (Test-Path $TempDir) {
-            Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        
-        return $false
-    }
-}
 
 if ($Help) {
     Write-Host "LLogin - LPU Wifi Autologin"
@@ -195,10 +67,8 @@ if ($Help) {
     Write-Host "  llogin <username> <password>    Login with specified credentials"
     Write-Host "  llogin -h, -help                Shows this help message"
     Write-Host "  llogin -l, -logout              Logout"
-    Write-Host "  llogin -set, -setcreds          Store default credentials"
-    Write-Host "  llogin -show, -showcreds        Show current credential status"
     Write-Host "  llogin -clear, -clearcreds      Remove stored credentials"
-    Write-Host "  llogin -u, -update              Check for updates and optionally install"
+
 
     Write-Host "  llogin -monitor                 Run in background monitoring mode"
     exit 0
@@ -240,34 +110,6 @@ function Get-StoredCredentials {
     return $null
 }
 
-function Set-StoredCredentials {
-    param(
-        [string]$Username,
-        [string]$Password
-    )
-    
-    try {
-        $credentialsDir = Split-Path $CredentialsPath -Parent
-        if (-not (Test-Path $credentialsDir)) {
-            New-Item -ItemType Directory -Path $credentialsDir -Force | Out-Null
-        }
-        
-        $credentialObject = @{
-            defaultUsername = $Username
-            defaultPassword = $Password
-        }
-        
-        $credentialObject | ConvertTo-Json | Out-File -FilePath $CredentialsPath -Encoding UTF8
-        
-        Write-Host "Credentials stored successfully."
-        Write-LogEntry -Username $Username -Action "Credentials" -Status "updated"
-        return $true
-    } catch {
-        Write-Host "Error storing credentials: $($_.Exception.Message)" -ForegroundColor Red
-        return $false
-    }
-}
-
 function Remove-StoredCredentials {
     try {
         if (Test-Path $CredentialsPath) {
@@ -305,33 +147,6 @@ function Get-Credentials {
         Password = $effectivePassword
         Source = $source
     }
-}
-
-if ($SetCreds) {
-    if ($Username -and $Password) {
-        if (Set-StoredCredentials -Username $Username -Password $Password) {
-            exit 0
-        } else {
-            exit 1
-        }
-    } else {
-        Write-Host "Error: Username and password are required for SetCreds." -ForegroundColor Red
-        Write-Host "Usage: llogin -SetCreds <username> <password>"
-        exit 1
-    }
-}
-
-if ($ShowCreds) {
-
-    $stored = Get-StoredCredentials
-    if ($stored) {
-        Write-Host "Location: $CredentialsPath"
-        Write-Host "Username: $($stored.Username)"
-        Write-Host "Password: $($stored.Password)"
-    } else {
-        Write-Host "json file empty or does not exist ($CredentialsPath)"
-    }
-    exit 0
 }
 
 if ($ClearCreds) {
@@ -380,7 +195,6 @@ function Invoke-Login {
     try {
         Write-Host "Attempting login with ${Username}..."
         $FormData = "mode=191&username=${Username}%40lpu.com&password=${Password}"
-
         $Response = Invoke-WebRequest -Uri $LoginUrl -Method POST -Body $FormData -SkipCertificateCheck
         
         if (Test-LoginSuccess -ResponseContent $Response.Content) {
@@ -560,14 +374,7 @@ function Start-ConnectionMonitor {
     }
 }
 
-if ($Update) {
-    $UpdateResult = Invoke-Update
-    if ($UpdateResult) {
-        exit 0
-    } else {
-        exit 1
-    }
-}
+
 
 if ($Monitor) {
     # Get credentials for monitoring mode
@@ -578,7 +385,7 @@ if ($Monitor) {
     if (-not $MonitorUsername -or -not $MonitorPassword) {
         Write-Host "Error: Username and password are required for monitoring mode." -ForegroundColor Red
         Write-Host "Usage: llogin -Monitor <username> <password>"
-        Write-Host "   or: Use llogin -SetCreds to store credentials first"
+        Write-Host "   or: Create credentials.json manually"
         exit 1
     }
     
@@ -606,26 +413,24 @@ if ($Logout) {
     }
 }
 
-# I had to, it felt wrong having it not under a if statement given how I wrote the entire logic
-if ($true) {
-    $credentials = Get-Credentials
-    $Username = $credentials.Username
-    $Password = $credentials.Password
+$credentials = Get-Credentials
+$Username = $credentials.Username
+$Password = $credentials.Password
 
-    if (-not $Username -or -not $Password) {
-        Write-Host "Error: Username and password are required." -ForegroundColor Red
-        Write-Host "Usage: llogin <username> <password>"
-        Write-Host "   or: Use llogin -SetCreds to store credentials"
-        exit 1
-    }
-    $LoginResult = Invoke-Login
-
-    if ($LoginResult) {
-        exit 0
-    } else {
-        exit 1
-    }
+if (-not $Username -or -not $Password) {
+    Write-Host "Error: Username and password are required." -ForegroundColor Red
+    Write-Host "Usage: llogin <username> <password>"
+    Write-Host "   or: Create credentials.json manually"
+    exit 1
 }
+$LoginResult = Invoke-Login
+
+if ($LoginResult) {
+    exit 0
+} else {
+    exit 1
+}
+
 
 
 
